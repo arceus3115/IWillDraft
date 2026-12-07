@@ -64,3 +64,10 @@ stl-hackathon-2026-grid-starter/
 *.parquet
 *.sqlite
 *.duckdb
+
+# Next.js / Node frontend
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
