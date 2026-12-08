@@ -6,6 +6,110 @@
 * **5-Minute Huddle Diff:** Streams `.jsonl.zst` GRID match telemetry and optional live Series State API parity checks to surface newly triggered pool cliffs, verified `GD@15`, reconciled first-dragon 2-minute gold swings, and timestamped VOD review windows.
 * **Riot-Compliant Stage Sheet:** Compiles Fearless locks (`0–40`), active draft lines, opponent cliff triggers, and pinned huddle notes into a crisp monochrome 1-page US Letter sheet (`@media print`).
 
+---
+
+## Quickstart
+
+### 1. Prerequisites
+* **Go `1.25+`**
+* **Node.js `22+`** (with `npm`)
+* **`zstd`** CLI available on `PATH` (used to stream `.jsonl.zst` feeds without bulk decompression)
+* **Local GRID starter archive** (`stl-hackathon-2026-grid-starter`) cloned **outside** this repository so licensed GRID data is never committed:
+  ```sh
+  cd ..
+  git clone --filter=blob:none --sparse https://github.com/cloud9esports/stl-hackathon-2026-grid-starter.git
+  cd stl-hackathon-2026-grid-starter
+  git sparse-checkout set lol meta
+  cd ../IWillDraft
+  ```
+
+### 2. Environment Configuration
+Copy [`.env.example`](.env.example) if you want a local `.env` file (git-ignored):
+```sh
+cp .env.example .env
+```
+Variables used by the Go backend and Next.js proxy:
+* `STL_DATA_DIR` *(required by backend)*: Absolute or relative path to your external `stl-hackathon-2026-grid-starter` directory.
+* `IWILLDRAFT_API_URL` *(optional, frontend default `http://127.0.0.1:8080`)*: Base URL of the Go analytics server.
+* `PORT` *(optional, backend default `8080`)*: HTTP port for `iwilldraft-api`.
+* `DEFAULT_EVENT_PREFIX` / `DEFAULT_YEAR` *(optional, defaults `LCS - Split` / `2026`)*: Default ordered-draft cohort pre-warmed at startup.
+* `GRID_API_KEY` *(optional)*: Export in your shell or local `.env` to enable **Verify Live GRID Parity** against the GRID Series State API.
+
+### 3. Run Locally (Two Terminals)
+
+**Terminal 1 — Start the Go analytics backend:**
+```sh
+export STL_DATA_DIR=../stl-hackathon-2026-grid-starter
+# Optional: load GRID_API_KEY from your local .env if verifying live GRID Series State parity
+cd backend && GOWORK=off go run ./cmd/iwilldraft-api
+```
+The Go service indexes `meta/*.csv` and `lol/series.csv` into memory, begins warming the default ordered-draft cohort in the background, and listens on `http://127.0.0.1:8080`.
+
+**Terminal 2 — Start the Next.js coaching frontend:**
+```sh
+npm install
+npm run dev
+```
+
+### 4. Smoke Check
+* **Pre-Match Series Prep:** `http://localhost:3000`
+* **Example Bo5 Huddle (Cloud9 Kia vs. FlyQuest):** `http://localhost:3000/series/2953533`
+* **Backend Health JSON:** `http://localhost:3000/api/health`
+
+---
+
+## User Guide
+
+### 1. Series Setup & Fearless Lock Strip
+Use the top bar (`SeriesHeader`) to configure the active matchup and ruleset context:
+* **Our Team / Opponent:** Hydrates each team's most recent completed 5-player roster from GRID.
+* **Fearless Game (`G1`–`G5`):** Sets the current series game (`0` to `40` cumulative locks) and adjusts historical last-20 pool coverage warnings.
+* **Map Side (`Blue Side` / `Red Side`) & First Selection (`First Pick` / `Reply Pair`):** Kept strictly independent for Season 2026 rules, where Red map side frequently chooses First Pick.
+* **Series Huddle / Replay:** Switch between the **Pre-Match Prep Sandbox** and any completed GRID series (`/series/[seriesId]`).
+* **Fearless Lock & Ban State (`FearlessLockStrip`):**
+  * **Fearless Locks** carry forward across Games `1–5` (synced automatically when viewing a series huddle, or manually editable in sandbox prep).
+  * **Game Bans** apply to the current game only (bans never carry over in Hard Fearless).
+  * **Take vs Starve** tracks tentative picks you simulate taking away before the next game.
+
+### 2. Pool Cliffs & Take-vs-Starve Sandbox (`Pool Cliffs` tab)
+* **Automatic Cliff Alerts:** Highlights any player who drops to **`<=1` stage-practiced option (`>=2` appearances in their leak-free last-20 games)** as a red Pool Cliff card. Players with `<5` recent stage games are tagged honestly as thin samples rather than triggering false cliffs.
+* **Late-Series Coverage Warning:** In Games `4–5`, the header banner flags that historical last-20 pools cover under half of actual pro picks—reminding staff to prepare for pocket picks and scrim contingencies.
+* **Take vs. Starve Simulation:** Click any open champion row on either roster to simulate locking it and immediately preview `After Sim: X -> Y practiced` cliff deltas.
+* **Inspect GRID Evidence:** Click `n=<count>` next to any champion to open the **Evidence Drawer** showing every underlying game (`opponent`, `W/L`, `event`, `patch`, `date`) with a 1-click link into that series' huddle.
+
+### 3. Conditional Opening Trees (`Opening Trees` tab)
+* **2026 First Selection Split:** Shows how often the cohort (and the selected opponent) opens First Pick from Red Side vs. Blue Side.
+* **Side & Order Filters:** Filter independently by **Responder Map Side** (`Any` / `Blue` / `Red`) and **First-Pick Drafter Map Side** (`Any` / `Blue` / `Red`).
+* **Opener -> Reply Pairs:** Select any Phase-1 first-pick champion on the left to inspect:
+  * **Observed Reply Pairs:** Exact 2-champion answers with opponent `n`, league `n`, live `Legal` / `Blocked (...)` status against active Fearless locks and bans, and **Inspect** buttons opening the Evidence Drawer.
+  * **Empirical Opener-Conditioned Shortlist:** Legal reply candidates ranked by observed frequency shrunk toward league and team priors (explicitly empirical counts—never black-box win-probability autopilot).
+
+### 4. Contingent Playbook Builder (`Playbook` tab)
+* Click **+ New Branch** to author 2–3 coach-owned `If/Then` lines (`Map Side`, `Pick Order`, `Phase 1 Bans`, `Target 1st Pick Opener`, `Expected Opponent Reply Pair`, `Our B2/B3 or R1/R2 Response`, `Phase 2 Pinch Bans`, and `Macro & Tempo Note`).
+* **Live Legality Validation:** Every edit is checked against active Fearless locks and current-game bans (`Legal`, `Warning` for wasted/duplicate bans on already-locked picks, or `Blocked` if a planned pick is unavailable).
+* **Persistence & Portability:** Branches auto-save in browser `localStorage` and can be shared across staff via **Export JSON** / **Import JSON**.
+
+### 5. 5-Minute Inter-Game Huddle (`/series/[seriesId]` -> `5-Min Huddle` tab)
+Built for the tight locker-room turnaround between `Bo3`/`Bo5` games:
+* **Game Progression Stepper (`After G1`..`After G5`):** Steps through the series and automatically syncs cumulative Fearless locks into the rest of the workspace.
+* **Verify Live GRID Parity:** When `GRID_API_KEY` is configured, verifies 100% agreement between the live GRID Series State API and the local archive across all ordered `draftActions` and reconciled dragon counts.
+* **Newly Triggered Pool Cliffs:** Surfaces exact `practicedBefore -> practicedAfter` drops (e.g., `APA: 2 -> 1 practiced after Twisted Fate locked`) with **+ Pin Cliff** to send them straight to the Stage Sheet.
+* **Timestamped Early-Game VOD Windows:** Combines verified `GD@15`, reconciled first-dragon capture timestamps, and 2-minute post-dragon gold trajectories to flag specific collapse windows (e.g., `10:16–14:58`) for immediate review and **+ Pin to Stage Sheet**.
+
+### 6. Riot-Compliant Printable Stage Sheet (`Stage Sheet` tab & Header Button)
+* Select your active contingent branch, review any **Blocked Branch Warning** before printing, and optionally toggle **Include Stage Scratch Box** for live handwritten notes during the 30-second draft clock (where stage electronics are prohibited).
+* Click **Print Stage Sheet (1-Page Letter)** (or **Print Stage Sheet** in the top header) to print a high-contrast, monochrome US Letter sheet containing the Fearless lock grid (`0–40`), current-game bans, selected `If/Then` line, opponent cliff triggers, and pinned huddle notes.
+
+---
+
+## Troubleshooting
+
+* **Go Analytics Backend Offline banner on `/`:** Ensure the Go server is running (`cd backend && GOWORK=off go run ./cmd/iwilldraft-api`) with `STL_DATA_DIR` pointing at your local `stl-hackathon-2026-grid-starter` directory.
+* **Archive streaming errors (`zstd`):** Verify `zstd` is installed and available on `PATH` (`which zstd`).
+* **`Verify Live GRID Parity` button disabled:** Export `GRID_API_KEY` in the shell running `iwilldraft-api` and restart the Go backend; archive-only mode continues working without an API key.
+
+---
+
 ## Repository Layout
 
 * `app/`: Next.js App Router pages (`/`, `/series/[seriesId]`) and `/api/[...path]` reverse proxy to the Go backend.
@@ -13,26 +117,6 @@
 * `lib/`: Shared TypeScript domain contracts, API client, playbook store/Stage Sheet builder, and formatters (`lib/*.test.ts`).
 * `backend/`: Go 1.25 analytics & GRID API service (`cmd/iwilldraft-api`, `internal/griddata`, `internal/fearless`, `internal/huddle`, `internal/api`).
 * `experiments/` & `prototypes/`: Preserved exploratory research and backtests.
-
-## Local Quick-Start
-
-Keep the official GRID starter checkout **outside** this repository (e.g., `../stl-hackathon-2026-grid-starter`) so licensed GRID data is never committed.
-
-1. **Start the Go analytics backend:**
-   ```sh
-   export STL_DATA_DIR=/path/to/stl-hackathon-2026-grid-starter
-   # Optional: export GRID_API_KEY from your local .env to enable live GRID Series State parity checks
-
-   cd backend && GOWORK=off go run ./cmd/iwilldraft-api
-   ```
-   The API server listens on `http://127.0.0.1:8080` by default.
-
-2. **Start the Next.js coaching frontend:**
-   ```sh
-   npm install
-   npm run dev
-   ```
-   Open `http://localhost:3000` for pre-match series prep, or jump directly to a series huddle (e.g., `http://localhost:3000/series/2953533`).
 
 ## Verification
 
