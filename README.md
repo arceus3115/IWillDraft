@@ -14,42 +14,43 @@
 * **Go `1.25+`**
 * **Node.js `22+`** (with `npm`)
 * **`zstd`** CLI available on `PATH` (used to stream `.jsonl.zst` feeds without bulk decompression)
-* **Local GRID starter archive** (`stl-hackathon-2026-grid-starter`) cloned **outside** this repository so licensed GRID data is never committed:
-  ```sh
-  cd ..
-  git clone --filter=blob:none --sparse https://github.com/cloud9esports/stl-hackathon-2026-grid-starter.git
-  cd stl-hackathon-2026-grid-starter
-  git sparse-checkout set lol meta
-  cd ../IWillDraft
-  ```
+* **`git`**
 
-### 2. Environment Configuration
-Copy [`.env.example`](.env.example) if you want a local `.env` file (git-ignored):
+### 2. One-Command Setup
+Run the idempotent setup script from the repository root:
 ```sh
-cp .env.example .env
+./scripts/setup.sh
 ```
-Variables used by the Go backend and Next.js proxy:
-* `STL_DATA_DIR` *(required by backend)*: Absolute or relative path to your external `stl-hackathon-2026-grid-starter` directory.
-* `IWILLDRAFT_API_URL` *(optional, frontend default `http://127.0.0.1:8080`)*: Base URL of the Go analytics server.
-* `PORT` *(optional, backend default `8080`)*: HTTP port for `iwilldraft-api`.
-* `DEFAULT_EVENT_PREFIX` / `DEFAULT_YEAR` *(optional, defaults `LCS - Split` / `2026`)*: Default ordered-draft cohort pre-warmed at startup.
-* `GRID_API_KEY` *(optional)*: Export in your shell or local `.env` to enable **Verify Live GRID Parity** against the GRID Series State API.
+*(or `npm run setup`)*
 
-### 3. Run Locally (Two Terminals)
+This verifies prerequisites, enables the local `.githooks` secret scanner, creates `.env` from [`.env.example`](.env.example) if missing, sparse-clones the external GRID starter archive (`lol` and `meta`) outside the repository at `../stl-hackathon-2026-grid-starter`, installs `npm` packages, and downloads Go dependencies.
 
-**Terminal 1 — Start the Go analytics backend:**
+> **Custom data path or live GRID parity:** Edit `.env` (git-ignored) or pass `--data-dir /path/to/stl-hackathon-2026-grid-starter` to `./scripts/setup.sh`. To enable **Verify Live GRID Parity**, add your `GRID_API_KEY` to `.env` (archive-only mode works without it). Run `./scripts/env.sh --check` *(or `npm run env:check`)* anytime to inspect and validate your resolved configuration.
+
+### 3. Start Locally (One Terminal)
 ```sh
-export STL_DATA_DIR=../stl-hackathon-2026-grid-starter
-# Optional: load GRID_API_KEY from your local .env if verifying live GRID Series State parity
-cd backend && GOWORK=off go run ./cmd/iwilldraft-api
+./scripts/dev.sh
 ```
-The Go service indexes `meta/*.csv` and `lol/series.csv` into memory, begins warming the default ordered-draft cohort in the background, and listens on `http://127.0.0.1:8080`.
+*(or `npm run dev:all`)*
 
-**Terminal 2 — Start the Next.js coaching frontend:**
-```sh
-npm install
-npm run dev
-```
+This loads `.env`, starts `iwilldraft-api`, waits for `/api/health`, and launches the Next.js coaching workspace. Press `Ctrl+C` to stop both services cleanly.
+
+<details>
+<summary>Running services separately or configuring environment variables</summary>
+
+* **Backend only:** `./scripts/backend.sh` *(or `npm run dev:backend`)*
+* **Frontend only:** `npm run dev`
+* **Load `.env` into your current shell:** `source scripts/env.sh`
+
+Variables supported in `.env` (shell exports take precedence):
+* `STL_DATA_DIR` *(default `../stl-hackathon-2026-grid-starter`, resolved relative to repo root)*: External GRID starter archive path.
+* `GRID_API_KEY` *(optional)*: Enables **Verify Live GRID Parity** against the live GRID Series State API.
+* `HOST` / `PORT` *(defaults `127.0.0.1` / `8080`)*: Bind address and port for `iwilldraft-api`.
+* `IWILLDRAFT_API_URL` *(optional, defaults to `http://${HOST}:${PORT}`)*: Upstream backend URL used by Next.js.
+* `FRONTEND_PORT` *(default `3000`)*: Port for the Next.js dev server.
+* `DEFAULT_EVENT_PREFIX` / `DEFAULT_YEAR` *(defaults `LCS - Split` / `2026`)*: Default ordered-draft cohort pre-warmed on startup.
+
+</details>
 
 ### 4. Smoke Check
 * **Pre-Match Series Prep:** `http://localhost:3000`
@@ -104,9 +105,9 @@ Built for the tight locker-room turnaround between `Bo3`/`Bo5` games:
 
 ## Troubleshooting
 
-* **Go Analytics Backend Offline banner on `/`:** Ensure the Go server is running (`cd backend && GOWORK=off go run ./cmd/iwilldraft-api`) with `STL_DATA_DIR` pointing at your local `stl-hackathon-2026-grid-starter` directory.
+* **Go Analytics Backend Offline banner on `/`:** Run `./scripts/env.sh --check` to verify `STL_DATA_DIR`, then start the full stack with `./scripts/dev.sh` (or backend only with `./scripts/backend.sh`).
 * **Archive streaming errors (`zstd`):** Verify `zstd` is installed and available on `PATH` (`which zstd`).
-* **`Verify Live GRID Parity` button disabled:** Export `GRID_API_KEY` in the shell running `iwilldraft-api` and restart the Go backend; archive-only mode continues working without an API key.
+* **`Verify Live GRID Parity` button disabled:** Set `GRID_API_KEY` in `.env` (or your shell) and restart `./scripts/dev.sh` / `./scripts/backend.sh`; archive-only mode continues working without an API key.
 
 ---
 
@@ -116,6 +117,7 @@ Built for the tight locker-room turnaround between `Bo3`/`Bo5` games:
 * `components/`: Coaching workspace modules (`SeriesHeader`, `FearlessLockStrip`, `PoolCliffBoard`, `OpeningTreeExplorer`, `PlaybookBuilder`, `HuddleDiffPanel`, `StageSheetPrintView`, `EvidenceDrawer`).
 * `lib/`: Shared TypeScript domain contracts, API client, playbook store/Stage Sheet builder, and formatters (`lib/*.test.ts`).
 * `backend/`: Go 1.25 analytics & GRID API service (`cmd/iwilldraft-api`, `internal/griddata`, `internal/fearless`, `internal/huddle`, `internal/api`).
+* `scripts/`: Environment loader (`env.sh`), one-command bootstrap (`setup.sh`), backend launcher (`backend.sh`), and full-stack dev runner (`dev.sh`).
 * `experiments/` & `prototypes/`: Preserved exploratory research and backtests.
 
 ## Verification

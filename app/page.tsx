@@ -55,7 +55,7 @@ export default async function HomePage() {
               overflowX: "auto",
             }}
           >
-            {`export STL_DATA_DIR=/path/to/stl-hackathon-2026-grid-starter\ncd backend && GOWORK=off go run ./cmd/iwilldraft-api`}
+            {`./scripts/backend.sh   # or ./scripts/dev.sh to run backend + frontend together`}
           </pre>
         </section>
       </main>
